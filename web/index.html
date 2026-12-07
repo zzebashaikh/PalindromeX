@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PalindromeX — Longest Palindromic Substring Analyzer</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page">
+    <header class="site-header">
+      <div class="brand-block">
+        <p class="brand-mark">PalindromeX</p>
+        <p class="brand-meta">Case Study 30 · Manacher’s Algorithm · C++17</p>
+      </div>
+      <p class="header-note">
+        Results are computed by the native C++ engine via the local bridge.
+        This interface only visualises returned JSON — it does not reimplement Manacher’s algorithm.
+      </p>
+    </header>
+
+    <main class="layout">
+      <section class="panel workspace" aria-labelledby="workspace-heading">
+        <div class="panel-head">
+          <h1 id="workspace-heading">Input workspace</h1>
+          <p class="panel-sub">Enter a string to analyse. Comparisons are case-sensitive and byte-oriented.</p>
+        </div>
+
+        <label class="sr-only" for="input-text">Input string</label>
+        <textarea
+          id="input-text"
+          name="text"
+          rows="5"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="Type or paste a string…"
+        ></textarea>
+
+        <div class="workspace-meta">
+          <p class="char-count" aria-live="polite">
+            <span id="char-count-value">0</span> characters
+          </p>
+          <div class="example-row" role="group" aria-label="Example inputs">
+            <span class="example-label">Examples</span>
+            <button type="button" class="chip" data-example="racecar">racecar</button>
+            <button type="button" class="chip" data-example="abba">abba</button>
+            <button type="button" class="chip" data-example="babad">babad</button>
+            <button type="button" class="chip" data-example="a!a">a!a</button>
+          </div>
+        </div>
+
+        <div class="option-row">
+          <label class="toggle" for="trace-toggle">
+            <input type="checkbox" id="trace-toggle">
+            <span>Enable algorithm walkthrough</span>
+          </label>
+          <p class="option-hint">
+            When enabled, the bridge requests C++ <code>--trace</code> steps for this analysis only.
+          </p>
+        </div>
+
+        <div class="action-row">
+          <button type="button" id="analyze-btn" class="btn btn-primary">Analyze</button>
+          <button type="button" id="clear-btn" class="btn btn-ghost">Clear</button>
+        </div>
+
+        <p id="status-message" class="status-message" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="panel results" id="results-panel" aria-labelledby="results-heading" hidden>
+        <div class="panel-head">
+          <h2 id="results-heading">Analysis result</h2>
+          <p class="panel-sub">Values returned by <code>analyze_json</code> / Manacher C++.</p>
+        </div>
+
+        <dl class="result-grid">
+          <div class="result-item result-item-wide">
+            <dt>Longest palindrome</dt>
+            <dd><code id="result-lps" class="mono highlight-text"></code></dd>
+          </div>
+          <div class="result-item">
+            <dt>Start index</dt>
+            <dd id="result-start" class="mono"></dd>
+          </div>
+          <div class="result-item">
+            <dt>Length</dt>
+            <dd id="result-length" class="mono"></dd>
+          </div>
+          <div class="result-item result-item-wide">
+            <dt>Original input</dt>
+            <dd><code id="result-input" class="mono wrap"></code></dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="panel viz" id="char-panel" aria-labelledby="char-heading" hidden>
+        <div class="panel-head">
+          <h2 id="char-heading">Character index map</h2>
+          <p class="panel-sub">
+            Each cell is one byte. The final LPS range stays marked.
+            Walkthrough highlights centre, mirror, and active <code>[l,r]</code> from the C++ event.
+            Spaces render as <span class="glyph-key">·</span>, tabs as <span class="glyph-key">⇥</span>.
+          </p>
+          <ul class="legend" aria-label="Highlight legend">
+            <li><span class="swatch swatch-lps"></span> Final LPS</li>
+            <li><span class="swatch swatch-window"></span> Active [l,r]</li>
+            <li><span class="swatch swatch-center"></span> Centre</li>
+            <li><span class="swatch swatch-mirror"></span> Mirror</li>
+          </ul>
+        </div>
+        <div id="char-strip" class="strip" role="list"></div>
+      </section>
+
+      <section class="panel walkthrough" id="walkthrough-panel" aria-labelledby="walkthrough-heading" hidden>
+        <div class="panel-head">
+          <h2 id="walkthrough-heading">Algorithm walkthrough</h2>
+          <p class="panel-sub">
+            Step through the recorded C++ Manacher events. Values below are taken
+            from the selected <code>steps[]</code> entry — not recomputed in the browser.
+          </p>
+        </div>
+
+        <div class="player-bar" role="group" aria-label="Walkthrough controls">
+          <button type="button" id="step-prev" class="btn btn-ghost" aria-label="Previous step">Previous</button>
+          <button type="button" id="step-play" class="btn btn-primary" aria-label="Play or pause walkthrough">Play</button>
+          <button type="button" id="step-next" class="btn btn-ghost" aria-label="Next step">Next</button>
+          <button type="button" id="step-reset" class="btn btn-ghost" aria-label="Reset walkthrough">Reset</button>
+        </div>
+
+        <div class="player-meta">
+          <p class="mono" aria-live="polite">
+            Step <span id="step-current">0</span> / <span id="step-total">0</span>
+          </p>
+          <p class="pass-badge" id="step-pass" aria-live="polite">—</p>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="step-progress"></div>
+          </div>
+        </div>
+
+        <dl class="step-grid" id="step-fields">
+          <div class="result-item">
+            <dt>Centre index</dt>
+            <dd id="step-center" class="mono">—</dd>
+          </div>
+          <div class="result-item">
+            <dt>Mirror index</dt>
+            <dd id="step-mirror" class="mono">—</dd>
+          </div>
+          <div class="result-item">
+            <dt>Radius before</dt>
+            <dd id="step-radius-before" class="mono">—</dd>
+          </div>
+          <div class="result-item">
+            <dt>Radius after</dt>
+            <dd id="step-radius-after" class="mono">—</dd>
+          </div>
+          <div class="result-item">
+            <dt>Expansions</dt>
+            <dd id="step-expansions" class="mono">—</dd>
+          </div>
+          <div class="result-item">
+            <dt>Mirror reused</dt>
+            <dd id="step-reused" class="mono">—</dd>
+          </div>
+          <div class="result-item">
+            <dt>[l,r] before</dt>
+            <dd id="step-lr-before" class="mono">—</dd>
+          </div>
+          <div class="result-item">
+            <dt>[l,r] after</dt>
+            <dd id="step-lr-after" class="mono">—</dd>
+          </div>
+          <div class="result-item">
+            <dt>Right boundary extended</dt>
+            <dd id="step-extended" class="mono">—</dd>
+          </div>
+          <div class="result-item result-item-wide">
+            <dt>Final LPS (result)</dt>
+            <dd id="step-final-lps" class="mono highlight-text">—</dd>
+          </div>
+          <div class="result-item result-item-wide">
+            <dt>Palindrome explored at this centre</dt>
+            <dd id="step-explored" class="mono">—</dd>
+          </div>
+        </dl>
+
+        <div class="explain-box" aria-live="polite">
+          <h3 class="explain-title">What this event shows</h3>
+          <p id="step-explanation" class="explain-body">
+            Run an analysis with the walkthrough option enabled to load C++ steps.
+          </p>
+        </div>
+      </section>
+
+      <section class="panel viz" id="odd-panel" aria-labelledby="odd-heading" hidden>
+        <div class="panel-head">
+          <h2 id="odd-heading">Odd radii <span class="muted">(d1)</span></h2>
+          <p class="panel-sub">
+            Radius of the odd-length palindrome centred at each index.
+            Length at centre <em>i</em> = <code>2 × d1[i] − 1</code>.
+          </p>
+        </div>
+        <div id="odd-strip" class="strip radius-strip" role="list"></div>
+      </section>
+
+      <section class="panel viz" id="even-panel" aria-labelledby="even-heading" hidden>
+        <div class="panel-head">
+          <h2 id="even-heading">Even radii <span class="muted">(d2)</span></h2>
+          <p class="panel-sub">
+            Radius of the even-length palindrome centred in the gap before index <em>i</em>
+            (between <em>i − 1</em> and <em>i</em>). Length = <code>2 × d2[i]</code>.
+            Index 0 has no left neighbour, so <code>d2[0]</code> is always 0.
+          </p>
+        </div>
+        <div id="even-strip" class="strip radius-strip even-strip" role="list"></div>
+      </section>
+
+      <section class="panel complexity" id="complexity-panel" aria-labelledby="complexity-heading" hidden>
+        <div class="panel-head">
+          <h2 id="complexity-heading">Complexity</h2>
+          <p class="panel-sub">As reported by the C++ analysis payload.</p>
+        </div>
+        <dl class="complexity-grid">
+          <div>
+            <dt>Time</dt>
+            <dd id="complexity-time" class="mono"></dd>
+          </div>
+          <div>
+            <dt>Auxiliary space</dt>
+            <dd id="complexity-space" class="mono"></dd>
+          </div>
+          <div>
+            <dt>Input size <span class="muted">n</span></dt>
+            <dd id="complexity-n" class="mono"></dd>
+          </div>
+        </dl>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>PalindromeX · DSA III · Case Study 30 · Manacher O(n)</p>
+      <p class="footer-roles">
+        C++ algorithm engine · Python local bridge · JavaScript visualisation only
+      </p>
+    </footer>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
